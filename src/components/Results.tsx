@@ -1,13 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Captions, Copy, Download, FileJson, FileText, Pause, Pencil, Play, Search, Undo2, Users, X } from "lucide-react";
+import { ArrowLeft, Captions, Copy, Download, FileJson, FileText, Pause, Pencil, Play, Search, Undo2, Users, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, audioSrc, pickSavePath } from "../lib/api";
+import { find } from "../lib/find";
 import { clock, cx, fmtInt, humanDuration, speakerColor, speakerLabel } from "../lib/format";
 import { useApp } from "../lib/state";
 import type { ExportFormat, Segment, Transcript, Word } from "../lib/types";
 import { LineEditor } from "./LineEditor";
 import { byPerson, SpeakerName } from "./SpeakerName";
-import { AnimatedNumber, Badge, Button, Kbd } from "./ui";
+import { AnimatedNumber, Badge, Button, IconButton, Kbd } from "./ui";
 
 // ---------------------------------------------------------------- helpers
 
@@ -380,13 +381,12 @@ function wordsBySegment(segs: Segment[], words: Word[]) {
   return out;
 }
 
-function Highlight({ text, q }: { text: string; q: string }) {
-  if (!q) return <>{text}</>;
-  const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"));
+/** Text in parts, with every second part marked. */
+export function Marked({ parts }: { parts: string[] }) {
   return (
     <>
       {parts.map((p, i) =>
-        p.toLowerCase() === q.toLowerCase() ? (
+        i % 2 ? (
           <mark key={i} className="rounded-[3px] bg-[#fde68a] px-0.5 text-ink">
             {p}
           </mark>
@@ -396,6 +396,41 @@ function Highlight({ text, q }: { text: string; q: string }) {
       )}
     </>
   );
+}
+
+function Highlight({ text, q }: { text: string; q: string }) {
+  let from = 0;
+  const parts = find(text, q).flatMap(([a, b]) => [text.slice(from, a), text.slice(a, (from = b))]);
+  return <Marked parts={[...parts, text.slice(from)]} />;
+}
+
+/** The last line to have started by this time. */
+function lineAt(segs: Segment[], time: number) {
+  let line = segs.length - 1;
+  while (line >= 0 && segs[line].start > time + 0.01) line--;
+  return line;
+}
+
+/** Bring a line into view. The charts above take a moment to reach their full
+ *  height, so keep it there until they have, or until someone scrolls. */
+function showLine(card: HTMLElement | null, list: HTMLElement | null, line: number) {
+  const row = list?.querySelector<HTMLElement>(`[data-seg="${line}"]`);
+  if (!card || !list || !row) return;
+  const page = card.closest("main");
+  const until = performance.now() + 700;
+  let frame = 0;
+  const hold = () => {
+    list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top - Math.max(0, (list.clientHeight - row.offsetHeight) / 3);
+    if (page) page.scrollTop += card.getBoundingClientRect().top - page.getBoundingClientRect().top - 12;
+    if (performance.now() < until) frame = requestAnimationFrame(hold);
+  };
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    for (const e of ["wheel", "pointerdown", "keydown"]) window.removeEventListener(e, stop);
+  };
+  for (const e of ["wheel", "pointerdown", "keydown"]) window.addEventListener(e, stop, { passive: true });
+  hold();
+  return stop;
 }
 
 interface Edits {
@@ -408,13 +443,21 @@ interface Edits {
 }
 
 function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, edits }: { t: Transcript; time: number; playing: boolean; seek: (s: number) => void; playPart: (from: number, to: number) => void; toggle: () => void; hasAudio: boolean; edits: Edits }) {
-  const { toast } = useApp();
+  const { toast, moment, go } = useApp();
   const [tab, setTab] = useState<Tab>("speakers");
-  const [q, setQ] = useState("");
+  // Opened from a search result: show the same matches here, if this finds them too.
+  const [q, setQ] = useState(() => (moment?.id === t.id && t.segments.some((s) => find(s.text, moment.what).length) ? moment.what : ""));
+  const cardRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const segWords = useMemo(() => wordsBySegment(t.segments, t.words), [t]);
-  const active = t.segments.findIndex((s) => time >= s.start && time < s.end + 0.3);
-  const matches = q ? t.segments.filter((s) => s.text.toLowerCase().includes(q.toLowerCase())).length : 0;
+  const line = lineAt(t.segments, time);
+  const active = line >= 0 && time < t.segments[line].end + 0.3 ? line : -1;
+  const matches = useMemo(() => t.segments.reduce((n, s) => n + (q ? find(s.text, q).length : 0), 0), [t, q]);
+
+  useLayoutEffect(() => {
+    if (moment?.id !== t.id) return;
+    return showLine(cardRef.current, listRef.current, Math.max(0, lineAt(t.segments, moment.time)));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!playing || active < 0 || open) return;
@@ -485,8 +528,13 @@ function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, ed
   ];
 
   return (
-    <div className="card rise flex min-h-[520px] flex-col overflow-hidden" style={{ animationDelay: "260ms" }}>
+    <div ref={cardRef} className={cx("card flex min-h-[520px] flex-col overflow-hidden", moment?.id !== t.id && "rise")} style={{ animationDelay: "260ms" }}>
       <div className="flex items-center gap-3 border-b border-line p-3 pl-4 max-[1260px]:flex-wrap max-[1260px]:gap-2">
+        {moment?.id === t.id && (
+          <IconButton label="Back to results" onClick={() => go("history")}>
+            <ArrowLeft className="size-3.5" />
+          </IconButton>
+        )}
         <div className="relative flex whitespace-nowrap rounded-[11px] bg-black/[0.04] p-[3px]">
           {tabs.map((x) => (
             <button key={x.id} onClick={() => { stop(); setTab(x.id); }} className={cx("relative h-7 rounded-[8px] px-3 text-[12.5px] transition-colors", tab === x.id ? "text-ink" : "text-ink-2 hover:text-ink")}>
@@ -613,8 +661,7 @@ function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, ed
                         e.preventDefault(); // the open line is finished by openLine, not by losing focus
                         const word = el.closest<HTMLElement>("[data-k]");
                         const k = word ? Number(word.dataset.k) : -1;
-                        const found = q ? s.text.toLowerCase().indexOf(q.toLowerCase()) : -1;
-                        let select: [number, number] | null = found >= 0 ? [found, found + q.length] : null;
+                        let select: [number, number] | null = find(s.text, q)[0] ?? null;
                         if (k >= 0 && ws.map((w) => w.text).join(" ") === s.text) {
                           const from = ws.slice(0, k).reduce((n, w) => n + w.text.length + 1, 0);
                           select = [from, from + ws[k].text.length];
@@ -733,7 +780,7 @@ function ExportCard({ t }: { t: Transcript }) {
 // ------------------------------------------------------------------- root
 
 export function Results({ t }: { t: Transcript }) {
-  const { setTranscript, toast } = useApp();
+  const { setTranscript, toast, moment } = useApp();
   const shown = useMemo(() => byPerson(t), [t]);
   const [undos, setUndos] = useState(0);
   const audio = useRef<HTMLAudioElement>(null);
@@ -744,7 +791,7 @@ export function Results({ t }: { t: Transcript }) {
   const stopAt = useRef<number | null>(null);
 
   useEffect(() => {
-    setTime(0);
+    setTime(moment?.id === t.id ? moment.time : 0);
     setPlaying(false);
     setHasAudio(false);
     setUndos(0);
@@ -836,7 +883,10 @@ export function Results({ t }: { t: Transcript }) {
           ref={audio}
           src={src}
           preload="metadata"
-          onLoadedMetadata={() => setHasAudio(true)}
+          onLoadedMetadata={(e) => {
+            setHasAudio(true);
+            e.currentTarget.currentTime = time;
+          }}
           onError={() => setHasAudio(false)}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}

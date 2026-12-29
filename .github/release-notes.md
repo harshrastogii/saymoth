@@ -1,10 +1,13 @@
-You can now see roughly what a transcription will cost before you press Transcribe.
+You can now search everything that was said, in all your transcripts at once.
 
-- **Cost before you start:** the estimate is next to the Transcribe button, for one file or a whole list. It covers all eight providers and changes with the model and settings you pick.
-- **See how it's worked out:** click the price for the hourly rate, any extras and a link to the provider's current prices.
-- **Also fixed:** in small windows, buttons on the Transcribe page could cover the text. A file whose length couldn't be read said "reading length…" forever.
+- **Search on the History page:** type a word or phrase and see every recording where it was said, with the time, the speaker and the words around it.
+- **Go straight to the moment:** click a result to open the transcript at that line, ready to play from there. A back button returns you to the results.
+- **Finds what you mean:** capitals, accents and punctuation don't matter, so "kaminski" finds "Kamiński". If nobody said the exact phrase, it shows where all the words come up close together.
+- **Works from the keyboard:** press ⌘F (Ctrl F on Windows and Linux) on the History page, then use the arrow keys and Enter.
 
-It's an estimate, not a quote. It uses each provider's public prices from 25 December 2026, before tax. Free credit or a plan can make it less, and the provider charges your account directly.
+The search box inside a transcript now follows the same rules, so it matches from the start of a word. "art" finds "artist" but not "start".
+
+Searching happens on your computer. Nothing is sent anywhere, and it uses no credit.
 
 This version has been tried on a Mac. On Windows and Linux it passes automatic tests but hasn't been tried on a real computer, so please [report any problems](https://github.com/harshrastogii/saymoth/issues).
 

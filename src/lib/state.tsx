@@ -33,6 +33,14 @@ const load = <T,>(k: string, d: T): T => {
 };
 const save = (k: string, v: unknown) => localStorage.setItem(k, JSON.stringify(v));
 
+/** A moment to open a transcript at. */
+export interface Moment {
+  id: string;
+  time: number;
+  /** What was searched for. */
+  what: string;
+}
+
 interface Ctx {
   page: Page;
   go: (p: Page) => void;
@@ -54,6 +62,12 @@ interface Ctx {
   deletePreset: (name: string) => void;
   transcript: Transcript | null;
   setTranscript: Dispatch<SetStateAction<Transcript | null>>;
+  /** What's typed in the search on the History page. Kept while looking at a result. */
+  search: string;
+  setSearch: (v: string) => void;
+  /** Where to open the transcript, when it was opened from a search result. */
+  moment: Moment | null;
+  setMoment: (m: Moment | null) => void;
   /** Open the Transcribe page with this file ready to go. */
   transcribeFile: (path: string) => void;
   /** The file handed over. Taking it clears it; peeking leaves it. */
@@ -75,6 +89,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [checks, setChecks] = useState<Record<string, LastCheck>>(() => load("checks", {}));
   const [presets, setPresets] = useState<Preset[]>(() => load("presets", []));
   const [transcript, setTranscript] = useState<Transcript | null>(null);
+  const [search, setSearch] = useState("");
+  const [moment, setMoment] = useState<Moment | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [sidebarCollapsed, setSidebarCollapsedRaw] = useState<boolean>(() => load("sidebar", false));
 
@@ -161,6 +177,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }),
     transcript,
     setTranscript,
+    search,
+    setSearch,
+    moment,
+    setMoment,
     transcribeFile: (path) => {
       handedOver.current = path;
       setPage("transcribe");

@@ -1,7 +1,8 @@
 // Browser-only preview backend (used when the page isn't running inside the
 // desktop app). Simulates the Rust commands so the UI can be designed and
 // reviewed in a normal browser. Never used in the built app.
-import type { HistoryItem, Mic, Progress, ProviderInfo, Recording, RecTick, Segment, Transcript, Word } from "./types";
+import { find } from "./find";
+import type { Found, HistoryItem, Mic, Progress, ProviderInfo, Recording, RecTick, Segment, Transcript, Word } from "./types";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const keys: Record<string, boolean> = { deepgram: true, speechmatics: true, assemblyai: true, gladia: false, elevenlabs: false, groq: false, azure: false, google: false };
@@ -107,6 +108,8 @@ export function demoTranscript() {
   const t = mockTranscript("/Users/you/Recordings/Creek planning call.m4a", "deepgram");
   return (store[t.id] = t);
 }
+
+const historyItem = (t: Transcript): HistoryItem => ({ id: t.id, provider: t.provider, providerName: t.providerName, model: t.model, fileName: t.fileName, filePath: t.filePath, createdAt: t.createdAt, duration: t.duration, speakers: t.speakers.length, words: t.words.length, confidence: t.confidence, preview: t.plain.slice(0, 160) });
 
 // ------------------------------------------------------- fixing by hand
 
@@ -276,7 +279,30 @@ export async function handle(cmd: string, a: Record<string, any>): Promise<unkno
       }
       return Object.values(store)
         .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
-        .map<HistoryItem>((t) => ({ id: t.id, provider: t.provider, providerName: t.providerName, model: t.model, fileName: t.fileName, filePath: t.filePath, createdAt: t.createdAt, duration: t.duration, speakers: t.speakers.length, words: t.words.length, confidence: t.confidence, preview: t.plain.slice(0, 160) }));
+        .map(historyItem);
+    }
+    case "search_transcripts": {
+      await handle("history", {});
+      const all = Object.values(store).filter((t) => !a.only || t.id === a.only).sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+      const look = (what: (text: string) => [number, number][]) =>
+        all.map((t) => {
+          const hits = t.segments.flatMap((s) => {
+            const at = what(s.text);
+            if (!at.length) return [];
+            let from = 0;
+            const parts = at.flatMap(([x, y]) => [s.text.slice(from, x), s.text.slice(x, (from = y))]);
+            const word = t.words.filter((w) => w.start >= s.start - 0.01)[s.text.slice(0, at[0][0]).split(" ").length - 1];
+            return [{ n: at.length, place: { time: word.start, speaker: t.names[s.speaker!] ?? `Speaker ${s.speaker}`, person: t.speakers.indexOf(s.speaker!), parts: [...parts, s.text.slice(from)] } }];
+          });
+          return { item: historyItem(t), named: t.fileName.toLowerCase().includes(a.what.toLowerCase().trim()), mentions: hits.reduce((n, h) => n + h.n, 0), total: hits.length, places: hits.map((h) => h.place).slice(0, a.only ? 500 : 3) };
+        });
+      const words = a.what.trim().split(/\s+/) as string[];
+      let [exact, items] = [true, look((s) => find(s, a.what))];
+      if (words.length > 1 && items.every((i) => !i.total)) {
+        const close = look((s) => (words.every((w) => find(s, w).length) ? words.map((w) => find(s, w)[0]).sort((x, y) => x[0] - y[0]) : []));
+        if (close.some((i) => i.total)) [exact, items] = [false, close];
+      }
+      return { exact, items: items.filter((i) => i.named || i.total) } satisfies Found;
     }
     case "load_transcript": return { ...store[a.id], cached: true };
     case "delete_transcript": delete store[a.id]; return;

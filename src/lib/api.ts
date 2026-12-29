@@ -1,5 +1,5 @@
 import type {
-  CheckResult, ExportFormat, FileInfo, HistoryItem, KeyStatus, Mic, NoiseLevel, Progress,
+  CheckResult, ExportFormat, FileInfo, Found, HistoryItem, KeyStatus, Mic, NoiseLevel, Progress,
   ProviderInfo, Recording, RecTick, Settings, Transcript,
 } from "./types";
 
@@ -75,6 +75,8 @@ export const api = {
   nameSpeaker: (id: string, speakers: string[], name: string) => call<Transcript>("name_speaker", { id, speakers, name }),
   undoEdit: (id: string) => call<Transcript>("undo_edit", { id }),
   history: () => call<HistoryItem[]>("history"),
+  /** Find what was said in every transcript, or every place in just one. */
+  search: (what: string, only?: string) => call<Found>("search_transcripts", { what, only: only ?? null }),
   loadTranscript: (id: string) => call<Transcript>("load_transcript", { id }),
   deleteTranscript: (id: string) => call<void>("delete_transcript", { id }),
   renderExport: (id: string, format: ExportFormat) => call<string>("render_export", { id, format }),

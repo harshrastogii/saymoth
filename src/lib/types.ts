@@ -109,6 +109,31 @@ export interface HistoryItem {
   preview: string;
 }
 
+/** One place where something was said. */
+export interface Place {
+  time: number;
+  speaker: string | null;
+  person: number | null;
+  /** The words around it. Every second part is something that was searched for. */
+  parts: string[];
+}
+
+export interface FoundIn {
+  item: HistoryItem;
+  /** The file's name matches too. */
+  named: boolean;
+  mentions: number;
+  /** How many places there are. `places` may hold fewer. */
+  total: number;
+  places: Place[];
+}
+
+export interface Found {
+  /** False when nobody says exactly this, and these places only have all of the words. */
+  exact: boolean;
+  items: FoundIn[];
+}
+
 export interface FileInfo {
   name: string;
   path: string;

@@ -30,6 +30,7 @@ Saymoth puts eight providers behind one interface. You paste a key once; the app
 - **Fix it yourself:** press Edit and click any word to correct it, or click a speaker's name to change "Speaker 1" to "Priya" everywhere. Changes show up in every export, words you didn't touch keep their timing, and you can undo.
 - **Built-in recorder:** record from any microphone, pause and resume, and send it straight to a transcript. It's written to disk as you speak, so a crash costs about a second. Noise reduction (Low, Medium, High) and volume evening make a separate copy you can compare with the original as it plays; the original is never changed.
 - **Exports:** plain text, text with speakers, timestamped text, SRT and VTT subtitles, and JSON.
+- **Search everything:** find a word or phrase in every transcript at once, and open the recording at the moment it was said.
 - **History and cache:** every transcript is saved locally. The same file with the same settings opens from history instead of being paid for twice.
 - **Long recordings:** for providers with size or length limits, Saymoth converts and splits the audio and stitches the parts back together. Everything it needs comes with the app.
 

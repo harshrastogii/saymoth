@@ -5,6 +5,7 @@ mod migrate;
 mod model;
 mod providers;
 mod record;
+mod search;
 
 use bytes::Bytes;
 use model::*;
@@ -370,31 +371,14 @@ fn cancel(state: State<'_, AppState>, job: String) {
 }
 
 #[tauri::command]
-fn history(app: AppHandle) -> Result<Vec<HistoryItem>, String> {
-    let dir = store_dir(&app)?;
-    let mut items: Vec<HistoryItem> = std::fs::read_dir(&dir)
-        .map_err(|e| e.to_string())?
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-        .filter_map(|txt| serde_json::from_str::<Transcript>(&txt).ok())
-        .map(|t| HistoryItem {
-            preview: t.plain.chars().take(160).collect(),
-            words: t.words.len(),
-            speakers: t.speakers.iter().map(|s| edit::label(&t.names, s)).collect::<std::collections::HashSet<_>>().len(),
-            id: t.id,
-            provider: t.provider,
-            provider_name: t.provider_name,
-            model: t.model,
-            file_name: t.file_name,
-            file_path: t.file_path,
-            created_at: t.created_at,
-            duration: t.duration,
-            confidence: t.confidence,
-        })
-        .collect();
-    items.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-    Ok(items)
+async fn history(app: AppHandle) -> Result<Vec<HistoryItem>, String> {
+    off_main(move || Ok(search::entries(&store_dir(&app)?)?.iter().map(|e| e.item.clone()).collect())).await
+}
+
+/// Find what was said in every transcript, or every place in one of them.
+#[tauri::command]
+async fn search_transcripts(app: AppHandle, what: String, only: Option<String>) -> Result<search::Found, String> {
+    off_main(move || Ok(search::search(&search::entries(&store_dir(&app)?)?, &what, only.as_deref()))).await
 }
 
 fn load(app: &AppHandle, id: &str) -> Result<Transcript, String> {
@@ -405,7 +389,9 @@ fn load(app: &AppHandle, id: &str) -> Result<Transcript, String> {
 fn write_whole(file: &Path, value: &impl serde::Serialize) -> Result<(), String> {
     let spare = file.with_extension("part");
     std::fs::write(&spare, serde_json::to_vec(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::rename(&spare, file).map_err(|e| e.to_string())
+    std::fs::rename(&spare, file).map_err(|e| e.to_string())?;
+    search::forget(file);
+    Ok(())
 }
 
 fn load_from(dir: &Path, id: &str) -> Result<Transcript, String> {
@@ -709,6 +695,7 @@ pub fn run() {
             transcribe,
             cancel,
             history,
+            search_transcripts,
             load_transcript,
             delete_transcript,
             edit_line,

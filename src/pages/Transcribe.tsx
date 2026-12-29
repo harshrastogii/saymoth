@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, AudioLines, FileAudio, History, Mic, Plus, RotateCcw, SlidersHorizontal, Upload, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, FileAudio, History, Mic, Plus, RotateCcw, SlidersHorizontal, Upload, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Cost } from "../components/Cost";
@@ -19,7 +19,7 @@ import type { FileInfo, Progress } from "../lib/types";
 type Phase = "idle" | "running" | "error";
 
 export function TranscribePage() {
-  const { provider, keys, checks, settingsFor, transcript, setTranscript, go, toast, takeFile } = useApp();
+  const { provider, keys, checks, settingsFor, transcript, setTranscript, moment, go, toast, takeFile } = useApp();
   const queue = useQueue();
   const [file, setFile] = useState<FileInfo | null>(null);
   /** Seconds, or null if it can't be read. Undefined while it's being worked out. */
@@ -160,7 +160,7 @@ export function TranscribePage() {
                 onStart={() => void queue.start({ provider: provider.id, providerName: provider.name, settings: settingsFor(provider.id), useCache })}
               />
             ) : !file && transcript ? (
-              <OpenedCard key="opened" name={transcript.fileName} onRerun={() => choose([transcript.filePath])} onNew={() => setTranscript(null)} />
+              <OpenedCard key="opened" name={transcript.fileName} onBack={moment?.id === transcript.id ? () => go("history") : undefined} onRerun={() => choose([transcript.filePath])} onNew={() => setTranscript(null)} />
             ) : !file && incoming ? null : !file ? (
               <DropZone key="drop" over={over} onPick={async () => choose(await pickAudio())} onRecord={() => go("record")} />
             ) : (
@@ -372,7 +372,7 @@ function HowItWorks() {
   );
 }
 
-function OpenedCard({ name, onRerun, onNew }: { name: string; onRerun: () => void; onNew: () => void }) {
+function OpenedCard({ name, onBack, onRerun, onNew }: { name: string; onBack?: () => void; onRerun: () => void; onNew: () => void }) {
   return (
     <motion.div key="opened" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }} className="card flex items-center gap-4 p-5">
       <span className="grid size-12 place-items-center rounded-[13px] bg-black/[0.04] text-ink-2">
@@ -380,8 +380,13 @@ function OpenedCard({ name, onRerun, onNew }: { name: string; onRerun: () => voi
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-medium">{name}</div>
-        <div className="mt-1 text-[12px] text-ink-3">Opened from History</div>
+        <div className="mt-1 text-[12px] text-ink-3">{onBack ? "Opened from your search" : "Opened from History"}</div>
       </div>
+      {onBack && (
+        <Button size="sm" onClick={onBack} icon={<ArrowLeft className="size-3.5" />}>
+          Back to results
+        </Button>
+      )}
       <Button size="sm" onClick={onRerun} icon={<RotateCcw className="size-3.5" />}>
         Transcribe again
       </Button>
