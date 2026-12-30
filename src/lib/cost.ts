@@ -4,7 +4,7 @@
 import type { Settings } from "./types";
 
 /** The day every price below was read from the pages in `url`. */
-export const CHECKED = "30 December 2026";
+export const CHECKED = "31 December 2026";
 
 export interface Rate {
   currency: "USD" | "EUR";

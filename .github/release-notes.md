@@ -1,13 +1,13 @@
-You can now search everything that was said, in all your transcripts at once.
+It's now easier to check a transcript by ear.
 
-- **Search on the History page:** type a word or phrase and see every recording where it was said, with the time, the speaker and the words around it.
-- **Go straight to the moment:** click a result to open the transcript at that line, ready to play from there. A back button returns you to the results.
-- **Finds what you mean:** capitals, accents and punctuation don't matter, so "kaminski" finds "Kamiński". If nobody said the exact phrase, it shows where all the words come up close together.
-- **Works from the keyboard:** press ⌘F (Ctrl F on Windows and Linux) on the History page, then use the arrow keys and Enter.
+- **Change the speed:** listen at 0.75× to 2×. Voices keep their normal pitch, and Saymoth remembers the speed you chose.
+- **Go back 5 seconds:** press ← to hear something again, or → to skip ahead. There's a back button in the player too.
+- **Hear a line again:** press R to replay the line you're on from its start.
+- **Listen while you fix a line:** press ⌘ Enter (Ctrl Enter on Windows and Linux) to hear the line you're editing without leaving it.
 
-The search box inside a transcript now follows the same rules, so it matches from the start of a word. "art" finds "artist" but not "start".
+Space still plays and pauses, and − and + change the speed.
 
-Searching happens on your computer. Nothing is sent anywhere, and it uses no credit.
+The estimates shown before you start use provider prices checked on 31 December 2026.
 
 This version has been tried on a Mac. On Windows and Linux it passes automatic tests but hasn't been tried on a real computer, so please [report any problems](https://github.com/harshrastogii/saymoth/issues).
 

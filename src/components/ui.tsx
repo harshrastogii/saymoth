@@ -95,7 +95,7 @@ export function ProviderMark({ mono, color, size = 32, muted }: { mono: string; 
 // ------------------------------------------------------------------ select
 
 export function Select({
-  value, options, onChange, className, disabled, align = "start",
+  value, options, onChange, className, disabled, align = "start", label, letGo,
 }: {
   value: Value;
   options: Opt[];
@@ -103,6 +103,9 @@ export function Select({
   className?: string;
   disabled?: boolean;
   align?: "start" | "end";
+  label?: string;
+  /** Leave the keyboard to the page after choosing, instead of staying on this. */
+  letGo?: boolean;
 }) {
   const key = (v: Value) => JSON.stringify(v);
   const current = options.find((o) => key(o.value) === key(value)) ?? options[0];
@@ -113,6 +116,7 @@ export function Select({
       disabled={disabled}
     >
       <RSelect.Trigger
+        aria-label={label}
         className={cx(
           "press group flex h-9 w-full items-center justify-between gap-2 rounded-[11px] bg-white pl-3 pr-2.5 text-left text-[13px] shadow-[0_0_0_1px_var(--color-line-strong),0_1px_2px_rgb(0_0_0/0.03)] outline-none hover:bg-hover data-[state=open]:shadow-[0_0_0_1px_rgb(0_0_0/0.25),0_0_0_4px_rgb(0_0_0/0.04)] disabled:opacity-40",
           className,
@@ -128,6 +132,7 @@ export function Select({
           position="popper"
           sideOffset={6}
           align={align}
+          onCloseAutoFocus={(e) => letGo && e.preventDefault()}
           className="pop z-50 max-h-[min(360px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[13px] bg-white p-1 shadow-[var(--shadow-pop)]"
         >
           <RSelect.Viewport className="scroll-soft">

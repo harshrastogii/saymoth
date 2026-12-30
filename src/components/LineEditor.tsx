@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** One transcript line as a text box, laid out exactly like the text it
  *  replaces. Leaving it any way but Escape keeps what was typed. */
-export function LineEditor({ text, select, onDone, commit }: {
+export function LineEditor({ text, select, onDone, onListen, commit }: {
   text: string;
   /** What to select when it opens; the end of the line if nothing. */
   select: [number, number] | null;
   /** `next` is 1 or -1 to carry on to the line after or before. */
   onDone: (text: string | null, next: number) => void;
+  /** Hear this line without leaving it. */
+  onListen: () => void;
   /** Lets the list finish this line before opening another. */
   commit: React.RefObject<(() => void) | null>;
 }) {
@@ -56,7 +58,8 @@ export function LineEditor({ text, select, onDone, commit }: {
       onBlur={(e) => document.activeElement !== e.target && finish(true)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") finish(true);
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) onListen();
+        else if (e.key === "Enter") finish(true);
         else if (e.key === "Escape") finish(false);
         else if (e.key === "Tab") finish(true, e.shiftKey ? -1 : 1);
         else return;

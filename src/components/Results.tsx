@@ -1,12 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Captions, Copy, Download, FileJson, FileText, Pause, Pencil, Play, Search, Undo2, Users, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Captions, Copy, Download, FileJson, FileText, Pencil, Play, Search, Undo2, Users, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, audioSrc, pickSavePath } from "../lib/api";
 import { find } from "../lib/find";
 import { clock, cx, fmtInt, humanDuration, speakerColor, speakerLabel } from "../lib/format";
+import { os } from "../lib/platform";
 import { useApp } from "../lib/state";
 import type { ExportFormat, Segment, Transcript, Word } from "../lib/types";
 import { LineEditor } from "./LineEditor";
+import { JUMP, Player, useSpeed, type Controls } from "./Player";
 import { byPerson, SpeakerName } from "./SpeakerName";
 import { AnimatedNumber, Badge, Button, IconButton, Kbd } from "./ui";
 
@@ -433,6 +435,8 @@ function showLine(card: HTMLElement | null, list: HTMLElement | null, line: numb
   return stop;
 }
 
+const LISTEN = os === "mac" ? "⌘ Enter" : "Ctrl Enter";
+
 interface Edits {
   /** Resolves to false if it couldn't be saved. */
   line: (i: number, text: string) => Promise<boolean>;
@@ -442,7 +446,7 @@ interface Edits {
   undos: number;
 }
 
-function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, edits }: { t: Transcript; time: number; playing: boolean; seek: (s: number) => void; playPart: (from: number, to: number) => void; toggle: () => void; hasAudio: boolean; edits: Edits }) {
+function TranscriptCard({ t, time, playing, seek, playPart, controls, follow, hasAudio, edits }: { t: Transcript; time: number; playing: boolean; seek: (s: number) => void; playPart: (from: number, to: number) => void; controls: Controls; follow: RefObject<boolean>; hasAudio: boolean; edits: Edits }) {
   const { toast, moment, go } = useApp();
   const [tab, setTab] = useState<Tab>("speakers");
   // Opened from a search result: show the same matches here, if this finds them too.
@@ -460,7 +464,8 @@ function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, ed
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!playing || active < 0 || open) return;
+    if (!(playing || follow.current) || active < 0 || open) return;
+    follow.current = false;
     // Scroll the list only, not the page.
     const list = listRef.current;
     const row = list?.querySelector(`[data-seg="${active}"]`);
@@ -503,6 +508,7 @@ function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, ed
     setSaved(null);
     await edits.undo();
   }
+  const listen = (s: Segment) => playPart(s.start - 0.2, s.end + 0.2);
   const stop = () => {
     commit.current?.();
     setEditing(false);
@@ -580,7 +586,7 @@ function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, ed
             <div className="flex h-11 items-center gap-1.5 whitespace-nowrap border-b border-line bg-warn-bg/50 px-4 text-[12.5px] text-ink-2">
               <span className="min-w-0 truncate">Click a word to fix it, or a name to change it.</span>
               <span className="ml-3 flex items-center gap-1.5 text-[12px] text-ink-3 max-[1260px]:hidden">
-                <Kbd>Enter</Kbd> saves <Kbd>Tab</Kbd> next line <Kbd>Esc</Kbd> cancels
+                <span className="flex items-center gap-1.5 max-[1360px]:hidden"><Kbd>{LISTEN}</Kbd> listens</span> <Kbd>Enter</Kbd> saves <Kbd>Tab</Kbd> next line <Kbd>Esc</Kbd> cancels
               </span>
               <Button size="sm" variant="ghost" className="-mr-2 ml-auto" disabled={!edits.undos} onClick={undo} icon={<Undo2 className="size-3.5" />}>Undo</Button>
             </div>
@@ -588,36 +594,7 @@ function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, ed
         )}
       </AnimatePresence>
 
-      {/* player */}
-      <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
-        <button
-          aria-label={playing ? "Pause" : "Play"}
-          disabled={!hasAudio}
-          onClick={toggle}
-          className="press grid size-8 shrink-0 place-items-center rounded-full bg-ink text-white disabled:opacity-30"
-        >
-          {playing ? <Pause className="size-3.5" fill="currentColor" /> : <Play className="ml-0.5 size-3.5" fill="currentColor" />}
-        </button>
-        <span className="num w-[92px] shrink-0 text-[12px] text-ink-2">
-          {clock(time)} <span className="text-ink-4">/ {clock(t.duration)}</span>
-        </span>
-        <div
-          className="relative h-6 flex-1 cursor-pointer"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            seek(((e.clientX - r.left) / r.width) * t.duration);
-          }}
-        >
-          <div className="absolute inset-x-0 top-1/2 h-[6px] -translate-y-1/2 overflow-hidden rounded-full bg-black/[0.05]">
-            {t.segments.map((s, i) => (
-              <span key={i} className="absolute inset-y-0 opacity-60" style={{ left: `${(s.start / t.duration) * 100}%`, width: `${((s.end - s.start) / t.duration) * 100}%`, background: speakerColor(s.speaker, t.speakers) }} />
-            ))}
-            <span className="absolute inset-y-0 left-0 bg-ink/25" style={{ width: `${(time / Math.max(1, t.duration)) * 100}%` }} />
-          </div>
-          <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1.5px_#161616,0_1px_3px_rgb(0_0_0/0.2)]" style={{ left: `${(time / Math.max(1, t.duration)) * 100}%` }} />
-        </div>
-        {!hasAudio && <span className="text-[11.5px] text-ink-3">Audio file not found</span>}
-      </div>
+      <Player t={t} time={time} playing={playing} hasAudio={hasAudio} seek={seek} controls={controls} />
 
       <div ref={listRef} className="scroll-soft selectable max-h-[620px] flex-1 overflow-y-auto px-4 py-3">
         <AnimatePresence mode="wait" initial={false}>
@@ -681,7 +658,7 @@ function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, ed
                       <div className={cx("relative min-w-0 cursor-default pt-0.5", sameAsPrev && open?.i !== i && "opacity-0 focus-within:opacity-100 group-hover:opacity-100")}>
                         {s.speaker != null && <SpeakerName t={t} sp={s.speaker} onRename={edits.rename} className="text-[12.5px] font-medium" />}
                         {open?.i === i && hasAudio ? (
-                          <button onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); playPart(s.start - 0.2, s.end + 0.2); }} className="press -ml-1 mt-0.5 flex items-center gap-1 rounded-[6px] px-1 text-[11.5px] text-ink-2 hover:bg-black/[0.05]">
+                          <button title={`Hear this line (${LISTEN})`} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); listen(s); }} className="press -ml-1 mt-0.5 flex items-center gap-1 rounded-[6px] px-1 text-[11.5px] text-ink-2 hover:bg-black/[0.05]">
                             <Play className="size-2.5" fill="currentColor" /> Listen
                           </button>
                         ) : (
@@ -690,7 +667,7 @@ function TranscriptCard({ t, time, playing, seek, playPart, toggle, hasAudio, ed
                       </div>
                       {open?.i === i ? (
                         <div className="relative min-w-0">
-                          <LineEditor key={i} text={s.text} select={open.select} commit={commit} onDone={(text, next) => closeLine(i, text, next)} />
+                          <LineEditor key={i} text={s.text} select={open.select} commit={commit} onListen={() => listen(s)} onDone={(text, next) => closeLine(i, text, next)} />
                         </div>
                       ) : (
                       <p className="relative text-[14px] leading-[1.65]">
@@ -789,6 +766,9 @@ export function Results({ t }: { t: Transcript }) {
   const [playing, setPlaying] = useState(false);
   const [hasAudio, setHasAudio] = useState(false);
   const stopAt = useRef<number | null>(null);
+  const { speed, setSpeed, step } = useSpeed(audio, src);
+  /** Set when the keyboard has moved to another line, to bring it into view even while paused. */
+  const follow = useRef(false);
 
   useEffect(() => {
     setTime(moment?.id === t.id ? moment.time : 0);
@@ -863,14 +843,38 @@ export function Results({ t }: { t: Transcript }) {
     if (a.paused) a.play();
     else a.pause();
   };
+  const jump = (by: number) => {
+    const a = audio.current;
+    if (!a || !hasAudio) return;
+    if (by > 0) stopAt.current = null;
+    follow.current = true;
+    a.currentTime = Math.min(a.duration || t.duration, Math.max(0, a.currentTime + by));
+    setTime(a.currentTime);
+  };
+  const replay = () => {
+    const a = audio.current;
+    if (!a || !hasAudio || !t.segments.length) return;
+    follow.current = true;
+    seek(t.segments[Math.max(0, lineAt(t.segments, a.currentTime))].start);
+    void a.play().catch(() => {});
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName;
-      if (e.code === "Space" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "BUTTON") {
-        e.preventDefault();
-        toggle();
-      }
+      const el = e.target as HTMLElement;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !hasAudio) return;
+      if (el.closest("input,textarea,[role=dialog],[role=listbox],[role=combobox],[role=slider]")) return;
+      const once = !e.repeat;
+      if (e.code === "Space") {
+        if (el.closest("button,a")) return;
+        if (once) toggle();
+      } else if (e.key === "ArrowLeft") jump(-JUMP);
+      else if (e.key === "ArrowRight") jump(JUMP);
+      else if (e.key.toLowerCase() === "r") once && replay();
+      else if (e.key === "-") step(-1);
+      else if (e.key === "+" || e.key === "=") step(1);
+      else return;
+      e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -901,7 +905,7 @@ export function Results({ t }: { t: Transcript }) {
         <TalkTime t={shown} onRename={edits.rename} />
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_260px] gap-3">
-        <TranscriptCard key={t.id} edits={edits} playPart={playPart} t={shown} time={time} playing={playing} seek={seek} toggle={toggle} hasAudio={hasAudio} />
+        <TranscriptCard key={t.id} edits={edits} playPart={playPart} t={shown} time={time} playing={playing} seek={seek} controls={{ toggle, jump, replay, speed, setSpeed }} follow={follow} hasAudio={hasAudio} />
         <div className="flex flex-col gap-3">
           <Gauge t={shown} />
           <ExportCard t={shown} />
